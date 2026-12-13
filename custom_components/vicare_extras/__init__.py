@@ -11,7 +11,7 @@ from PyViCare.PyViCareUtils import (
 )
 import requests
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
@@ -24,7 +24,29 @@ _LOGGER = logging.getLogger(__name__)
 
 ViCareExtrasConfigEntry = ConfigEntry[ViCareExtrasCoordinator]
 
-def _login_and_pick_device(hass: HomeAssistant, entry: ConfigEntry):
+CORE_DOMAIN = "vicare"
+
+
+def _core_oauth_manager(hass: HomeAssistant):
+    """The OAuth manager of a loaded core ViCare entry, or None.
+
+    Since Home Assistant 2026.12 the core ViCare integration authenticates with
+    OAuth2 (application credentials) and the shared client_id's redirect URI
+    points at Home Assistant, so the legacy password flow (redirect
+    vicare://oauth-callback/everest) is rejected. Riding on the core entry's
+    session needs no password and keeps a single token owner (HA refreshes it).
+    """
+    for core_entry in hass.config_entries.async_entries(CORE_DOMAIN):
+        if core_entry.state is not ConfigEntryState.LOADED:
+            continue
+        client = getattr(getattr(core_entry, "runtime_data", None), "client", None)
+        manager = getattr(client, "oauth_manager", None)
+        if manager is not None:
+            return manager
+    return None
+
+
+def _login_and_pick_device(hass: HomeAssistant, entry: ConfigEntry, oauth_manager=None):
     """Log in and return (device, serial, model) for the heating device.
 
     Accounts list gateway/communication modules alongside the heating device;
@@ -32,12 +54,15 @@ def _login_and_pick_device(hass: HomeAssistant, entry: ConfigEntry):
     DHW schedule methods (Gateway objects don't, HeatingDevice subclasses do).
     """
     vicare = PyViCare()
-    vicare.initWithCredentials(
-        entry.data[CONF_EMAIL],
-        entry.data[CONF_PASSWORD],
-        entry.data[CONF_CLIENT_ID],
-        hass.config.path(TOKEN_FILENAME),
-    )
+    if oauth_manager is not None:
+        vicare.initWithExternalOAuth(oauth_manager)
+    else:
+        vicare.initWithCredentials(
+            entry.data[CONF_EMAIL],
+            entry.data[CONF_PASSWORD],
+            entry.data[CONF_CLIENT_ID],
+            hass.config.path(TOKEN_FILENAME),
+        )
     devices = vicare.devices
     if not devices:
         raise ConfigEntryNotReady("No devices found in ViCare account")
@@ -66,9 +91,14 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ViCareExtrasConfigEntry
 ) -> bool:
     """Set up ViCare Extras from a config entry."""
+    oauth_manager = _core_oauth_manager(hass)
+    if oauth_manager is None and hass.config_entries.async_entries(CORE_DOMAIN):
+        # The core ViCare entry exists but is still starting (or retrying): wait for it
+        # rather than falling back to the password flow, which Viessmann now rejects.
+        raise ConfigEntryNotReady("Waiting for the core ViCare integration to load")
     try:
         device, serial, model = await hass.async_add_executor_job(
-            _login_and_pick_device, hass, entry
+            _login_and_pick_device, hass, entry, oauth_manager
         )
     except PyViCareInvalidCredentialsError as err:
         raise ConfigEntryAuthFailed("Invalid ViCare credentials") from err
@@ -79,7 +109,10 @@ async def async_setup_entry(
     except requests.exceptions.RequestException as err:
         raise ConfigEntryNotReady(f"Cannot reach Viessmann API: {err}") from err
 
-    _LOGGER.debug("ViCare Extras using device %s (serial %s)", model, serial)
+    _LOGGER.debug(
+        "ViCare Extras using device %s (serial %s) via %s",
+        model, serial, "core ViCare OAuth" if oauth_manager else "password login",
+    )
 
     coordinator = ViCareExtrasCoordinator(hass, entry, device, serial, model)
     await coordinator.async_load_backup()

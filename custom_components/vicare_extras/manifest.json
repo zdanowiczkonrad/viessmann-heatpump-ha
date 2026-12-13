@@ -4,10 +4,11 @@
   "codeowners": ["@zdanowiczkonrad"],
   "config_flow": true,
   "dependencies": [],
+  "after_dependencies": ["vicare"],
   "documentation": "https://github.com/zdanowiczkonrad/viessmann-heatpump-ha",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/zdanowiczkonrad/viessmann-heatpump-ha/issues",
   "requirements": ["PyViCare>=2.61.0"],
-  "version": "0.4.2"
+  "version": "0.5.0"
 }

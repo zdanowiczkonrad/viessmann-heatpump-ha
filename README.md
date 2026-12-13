@@ -95,6 +95,12 @@ enter your ViCare email, password, and API client ID (the one you created at
 the [Viessmann developer portal](https://app.developer.viessmann-climatesolutions.com/)
 for the official integration works fine).
 
+**Home Assistant 2026.12+:** the core ViCare integration now signs in with OAuth2, and its
+client's redirect URI points at Home Assistant, so the password login above is rejected
+by Viessmann for that client. When a core ViCare entry is loaded, ViCare Extras uses
+that entry's OAuth session instead (no password needed, HA refreshes the token); it
+falls back to the stored password only when no core ViCare entry exists.
+
 ## Services
 
 Days you omit are set to **empty** (feature off that day). Entries per day are
