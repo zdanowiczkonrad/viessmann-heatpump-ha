@@ -61,8 +61,8 @@ missing for Viessmann heat pumps (built for a Vitocal 200-S):
   already hot, charging completes within one poll and the boost starts ~2
   minutes after the press.
 
-Runs alongside the official integration; it authenticates separately with the
-same API client ID.
+When the official ViCare integration is configured, ViCare Extras uses its
+session for both initial setup and normal operation.
 
 ## Before installing: test your device
 
@@ -90,16 +90,19 @@ install "ViCare Extras", restart HA.
 **Manual:** copy `custom_components/vicare_extras/` into your HA `config/custom_components/`
 directory and restart.
 
-Then: *Settings → Devices & Services → Add Integration → ViCare Extras* and
-enter your ViCare email, password, and API client ID (the one you created at
-the [Viessmann developer portal](https://app.developer.viessmann-climatesolutions.com/)
-for the official integration works fine).
+Go to *Settings → Devices & Services → Add Integration → ViCare Extras*.
 
-**Home Assistant 2026.12+:** the core ViCare integration now signs in with OAuth2, and its
-client's redirect URI points at Home Assistant, so the password login above is rejected
-by Viessmann for that client. When a core ViCare entry is loaded, ViCare Extras uses
-that entry's OAuth session instead (no password needed, HA refreshes the token); it
-falls back to the stored password only when no core ViCare entry exists.
+- **With official ViCare** — finish signing in there first. ViCare Extras checks
+  the shared session for a compatible heating device and saves no credentials.
+  Keep the official integration configured. If you remove it, restore it and
+  reload ViCare Extras to reconnect.
+- **Without official ViCare** — enter your email, password and a client ID
+  configured for password login at the
+  [Viessmann developer portal](https://app.developer.viessmann-climatesolutions.com/).
+  A client configured with Home Assistant's OAuth redirect may reject this login.
+
+Existing password entries retain their credentials and prefer the official
+session when available.
 
 ## Services
 

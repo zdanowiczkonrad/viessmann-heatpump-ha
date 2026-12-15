@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import logging
+from typing import Any
 
 from PyViCare.PyViCare import PyViCare
 from PyViCare.PyViCareUtils import (
@@ -25,6 +27,7 @@ _LOGGER = logging.getLogger(__name__)
 ViCareExtrasConfigEntry = ConfigEntry[ViCareExtrasCoordinator]
 
 CORE_DOMAIN = "vicare"
+CORE_UNIQUE_ID = "core_vicare_oauth"
 
 
 def _core_oauth_manager(hass: HomeAssistant):
@@ -46,7 +49,7 @@ def _core_oauth_manager(hass: HomeAssistant):
     return None
 
 
-def _login_and_pick_device(hass: HomeAssistant, entry: ConfigEntry, oauth_manager=None):
+def _login_and_pick_device(hass: HomeAssistant, data: Mapping[str, Any], oauth_manager=None):
     """Log in and return (device, serial, model) for the heating device.
 
     Accounts list gateway/communication modules alongside the heating device;
@@ -58,9 +61,9 @@ def _login_and_pick_device(hass: HomeAssistant, entry: ConfigEntry, oauth_manage
         vicare.initWithExternalOAuth(oauth_manager)
     else:
         vicare.initWithCredentials(
-            entry.data[CONF_EMAIL],
-            entry.data[CONF_PASSWORD],
-            entry.data[CONF_CLIENT_ID],
+            data[CONF_EMAIL],
+            data[CONF_PASSWORD],
+            data[CONF_CLIENT_ID],
             hass.config.path(TOKEN_FILENAME),
         )
     devices = vicare.devices
@@ -92,15 +95,19 @@ async def async_setup_entry(
 ) -> bool:
     """Set up ViCare Extras from a config entry."""
     oauth_manager = _core_oauth_manager(hass)
-    if oauth_manager is None and hass.config_entries.async_entries(CORE_DOMAIN):
+    if oauth_manager is None and (
+        entry.unique_id == CORE_UNIQUE_ID or hass.config_entries.async_entries(CORE_DOMAIN)
+    ):
         # The core ViCare entry exists but is still starting (or retrying): wait for it
         # rather than falling back to the password flow, which Viessmann now rejects.
         raise ConfigEntryNotReady("Waiting for the core ViCare integration to load")
     try:
         device, serial, model = await hass.async_add_executor_job(
-            _login_and_pick_device, hass, entry, oauth_manager
+            _login_and_pick_device, hass, entry.data, oauth_manager
         )
     except PyViCareInvalidCredentialsError as err:
+        if oauth_manager is not None:
+            raise ConfigEntryNotReady("Check authentication in core ViCare") from err
         raise ConfigEntryAuthFailed("Invalid ViCare credentials") from err
     except PyViCareRateLimitError as err:
         raise ConfigEntryNotReady(
