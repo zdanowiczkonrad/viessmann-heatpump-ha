@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect to Viessmann ViCare",
-        "description": "Use your ViCare account and an API client ID from the Viessmann developer portal (the same one used for the official vicare integration works).",
+        "description": "Use your ViCare account and a client ID that supports password login, or set up the official ViCare integration first to use OAuth.",
         "data": {
           "email": "Email",
           "password": "Password",
@@ -23,6 +23,8 @@
       "cannot_connect": "Could not connect to the Viessmann API"
     },
     "abort": {
+      "core_unavailable": "Check that the official ViCare integration is loaded and signed in, then try again.",
+      "cannot_connect": "Could not connect to ViCare or find a heating device with hot water scheduling support.",
       "already_configured": "This account is already configured",
       "reauth_successful": "Re-authentication was successful"
     }
